@@ -476,23 +476,16 @@
     const saved = stu ? getRec(card.id, lang, stu.id) : null;
 
     return `
-      <div class="rec-box ${isTh ? "thai-box" : "mm-box"}">
+      <div class="inline-rec-col ${isTh ? "thai-col" : "mm-col"}">
         <div class="rec-title">
-          <h3>${isTh ? "🇹🇭 อัดเสียงภาษาไทย" : "🇲🇲 อัดเสียงภาษาพม่า (မြန်မာအသံသွင်းရန်)"}</h3>
-          <span class="pill ${saved ? "done" : ""}">${saved ? `✓ อัดแล้ว (ครั้งที่ ${saved.take_count || 1})` : "ยังไม่อัด"}</span>
-        </div>
-
-        <div style="font-size:0.82rem; font-weight:700; color:#334155; background:#f8fafc; padding:7px 10px; border-radius:9px; border:1px solid #e2e8f0;">
-          ${
-            stu
-              ? `ผู้กำลังอัดเสียง: <strong style="color:#1d4ed8;">${esc(stu.avatar || "🎓")} ${esc(stu.name)}</strong>`
-              : `<span style="color:#b91c1c;">⚠️ กรุณากดปุ่ม "➕ เพิ่มชื่อนักเรียน" ด้านบนก่อนอัดเสียง</span>`
-          }
+          <h3 style="font-size:0.9rem;">${isTh ? "🇹🇭 อัดเสียงไทย" : "🇲🇲 อัดเสียงพม่า (အသံသွင်း)"}</h3>
+          <span class="pill ${saved ? "done" : ""}">${saved ? `✓ ครั้งที่ ${saved.take_count || 1}` : "ยังไม่อัด"}</span>
         </div>
 
         <button
           type="button"
           class="btn rec-btn-big ${isRec ? "recording" : isTh ? "btn-blue" : "btn-teal"}"
+          style="padding:11px 12px; font-size:0.92rem;"
           data-action="toggle-rec"
           data-lang="${lang}"
         >
@@ -501,27 +494,27 @@
               ? `⏹️ หยุดอัด (<span id="rec-timer-${lang}">${state.recordingSec.toFixed(1)} วิ</span>)`
               : saved
               ? isTh
-                ? "🎙️ กดอัดเสียงไทยใหม่ (เซฟทับของตัวเอง)"
-                : "🎙️ อัดเสียงพม่าใหม่ (အသံအသစ်သွင်းမည်)"
+                ? "🎙️ อัดเสียงไทยใหม่ (เซฟทับ)"
+                : "🎙️ อัดพม่าใหม่ (အသစ်သွင်း)"
               : isTh
-              ? "🎙️ กดเริ่มอัดเสียงภาษาไทย"
-              : "🎙️ กดเริ่มอัดเสียงพม่า (အသံသွင်းမည်)"
+              ? "🎙️ กดอัดเสียงไทย"
+              : "🎙️ กดอัดเสียงพม่า (အသံသွင်းမည်)"
           }
         </button>
 
         ${
           draft
             ? `
-              <div class="draft-box">
-                <div style="font-size:0.82rem; font-weight:800; color:#92400e;">
-                  🎧 เสียงที่เพิ่งอัด (${draft.durationSec} วิ) — ลองฟังก่อนกดบันทึกครับ
+              <div class="draft-box" style="padding:9px;">
+                <div style="font-size:0.78rem; font-weight:800; color:#92400e;">
+                  🎧 เสียงที่เพิ่งอัด (${draft.durationSec} วิ)
                 </div>
                 <audio controls src="${draft.dataUrl}"></audio>
                 <div class="action-row">
-                  <button type="button" class="btn btn-green" style="flex:1;" data-action="save-draft" data-lang="${lang}" ${isSaving ? "disabled" : ""}>
-                    ${isSaving ? "⏳ กำลังบันทึก..." : saved ? "💾 บันทึกเซฟทับของเดิม" : "💾 บันทึกเสียงเข้าแอพ"}
+                  <button type="button" class="btn btn-green btn-sm" style="flex:1;" data-action="save-draft" data-lang="${lang}" ${isSaving ? "disabled" : ""}>
+                    ${isSaving ? "⏳ กำลังบันทึก..." : saved ? "💾 เซฟทับของเดิม" : "💾 บันทึกเสียงนี้"}
                   </button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-action="clear-draft" data-lang="${lang}">✖ ยกเลิก</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="clear-draft" data-lang="${lang}">✖</button>
                 </div>
               </div>
             `
@@ -531,19 +524,19 @@
         ${
           saved
             ? `
-              <div class="saved-box">
-                <div class="saved-meta">
-                  <span>👤 ${esc(saved.speaker_name)} • ${Number(saved.duration_sec || 0).toFixed(1)} วิ</span>
+              <div class="saved-box" style="padding:9px;">
+                <div class="saved-meta" style="font-size:0.74rem;">
+                  <span>👤 ${esc(saved.speaker_name)} (${Number(saved.duration_sec || 0).toFixed(1)} วิ)</span>
                   <span>🕒 ${esc(formatDateTime(saved.updated_at))}</span>
                 </div>
                 <audio controls src="${saved.audio_data}"></audio>
                 <div class="action-row">
-                  <button type="button" class="btn btn-ghost btn-sm" data-action="download-audio" data-stu="${esc(stu.id)}" data-card="${esc(card.id)}" data-lang="${lang}">⬇️ โหลดไฟล์เสียง</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-action="download-audio" data-stu="${esc(stu.id)}" data-card="${esc(card.id)}" data-lang="${lang}">⬇️ โหลด</button>
                   <button type="button" class="btn btn-danger btn-sm" data-action="delete-saved" data-stu="${esc(stu.id)}" data-card="${esc(card.id)}" data-lang="${lang}">🗑️ ลบ</button>
                 </div>
               </div>
             `
-            : `<div style="font-size:0.79rem; color:#64748b; text-align:center; padding:4px 0;">ยังไม่มีเสียง${isTh ? "ภาษาไทย" : "ภาษาพม่า"}ของนักเรียนคนนี้ในการ์ดนี้</div>`
+            : ""
         }
       </div>
     `;
@@ -611,32 +604,34 @@
               : ""
           }
 
-          <div style="font-size:0.82rem; font-weight:800; color:#475569; margin-bottom:6px;">
-            2. กดฟังเสียงต้นแบบจาก AI (ไทย / พม่า)
-          </div>
           <div class="ai-bar">
-            <button type="button" class="btn btn-blue" data-action="play-ai" data-lang="th" data-rate="1">
-              ${state.playingAi === "th" ? "🔊 กำลังอ่านไทย..." : "🔊 ฟัง AI ภาษาไทย"}
+            <button type="button" class="btn btn-blue btn-sm" data-action="play-ai" data-lang="th" data-rate="1">
+              ${state.playingAi === "th" ? "🔊 กำลังอ่านไทย..." : "🔊 ฟัง AI ไทย"}
             </button>
-            <button type="button" class="btn btn-teal" data-action="play-ai" data-lang="mm" data-rate="1">
-              ${state.playingAi === "mm" ? "🔊 กำลังอ่านพม่า..." : "🔊 ฟัง AI ภาษาพม่า"}
+            <button type="button" class="btn btn-teal btn-sm" data-action="play-ai" data-lang="mm" data-rate="1">
+              ${state.playingAi === "mm" ? "🔊 กำลังอ่านพม่า..." : "🔊 ฟัง AI พม่า"}
             </button>
             <button type="button" class="btn btn-gold btn-sm" data-action="play-ai" data-lang="mm" data-rate="0.78">🐢 พม่าช้าๆ</button>
             ${
               stu && (hasTh || hasMm)
-                ? `<button type="button" class="btn btn-dark btn-sm" data-action="play-pair" data-stu="${esc(stu.id)}" data-card="${esc(card.id)}">▶️ ฟังเสียงจริงคู่กัน (ไทย→พม่า)</button>`
+                ? `<button type="button" class="btn btn-dark btn-sm" data-action="play-pair" data-stu="${esc(stu.id)}" data-card="${esc(card.id)}">▶️ ฟังเสียงจริงคู่กัน</button>`
                 : ""
             }
           </div>
-        </div>
-      </div>
 
-      <div class="section-head">
-        <h2>3. อัดเสียงด้วยตัวเอง ${stu ? `— นักเรียน: ${esc(stu.avatar || "🎓")} ${esc(stu.name)}` : ""}</h2>
-      </div>
-      <div class="recorder-grid">
-        ${renderRecorderBox(card, "th")}
-        ${renderRecorderBox(card, "mm")}
+          <div style="margin-top:8px; font-size:0.8rem; font-weight:700; color:#475569;">
+            ${
+              stu
+                ? `🎓 นักเรียนที่กำลังอัดเสียง: <strong style="color:#1d4ed8;">${esc(stu.avatar || "🎓")} ${esc(stu.name)}</strong>`
+                : `<span style="color:#b91c1c;">⚠️ กดปุ่ม <strong>"➕ เพิ่มชื่อนักเรียน"</strong> ด้านบนก่อนอัดเสียงครับ</span>`
+            }
+          </div>
+
+          <div class="inline-rec-bar">
+            ${renderRecorderBox(card, "th")}
+            ${renderRecorderBox(card, "mm")}
+          </div>
+        </div>
       </div>
     `;
   }
