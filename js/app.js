@@ -478,36 +478,16 @@
     return `
       <div class="inline-rec-col ${isTh ? "thai-col" : "mm-col"}">
         <div class="rec-title">
-          <h3 style="font-size:0.9rem;">${isTh ? "🇹🇭 อัดเสียงไทย" : "🇲🇲 อัดเสียงพม่า (အသံသွင်း)"}</h3>
+          <h3 style="font-size:0.88rem;">${isTh ? "🇹🇭 ไฟล์เสียงไทย" : "🇲🇲 ไฟล์เสียงพม่า"}</h3>
           <span class="pill ${saved ? "done" : ""}">${saved ? `✓ ครั้งที่ ${saved.take_count || 1}` : "ยังไม่อัด"}</span>
         </div>
-
-        <button
-          type="button"
-          class="btn rec-btn-big ${isRec ? "recording" : isTh ? "btn-blue" : "btn-teal"}"
-          style="padding:11px 12px; font-size:0.92rem;"
-          data-action="toggle-rec"
-          data-lang="${lang}"
-        >
-          ${
-            isRec
-              ? `⏹️ หยุดอัด (<span id="rec-timer-${lang}">${state.recordingSec.toFixed(1)} วิ</span>)`
-              : saved
-              ? isTh
-                ? "🎙️ อัดเสียงไทยใหม่ (เซฟทับ)"
-                : "🎙️ อัดพม่าใหม่ (အသစ်သွင်း)"
-              : isTh
-              ? "🎙️ กดอัดเสียงไทย"
-              : "🎙️ กดอัดเสียงพม่า (အသံသွင်းမည်)"
-          }
-        </button>
 
         ${
           draft
             ? `
               <div class="draft-box" style="padding:9px;">
                 <div style="font-size:0.78rem; font-weight:800; color:#92400e;">
-                  🎧 เสียงที่เพิ่งอัด (${draft.durationSec} วิ)
+                  🎧 เสียงที่เพิ่งอัด (${draft.durationSec} วิ) — กดฟังแล้วบันทึกได้เลย
                 </div>
                 <audio controls src="${draft.dataUrl}"></audio>
                 <div class="action-row">
@@ -536,6 +516,8 @@
                 </div>
               </div>
             `
+            : !draft
+            ? `<div style="font-size:0.76rem; color:#64748b; text-align:center; padding:4px 0;">กดปุ่ม "${isTh ? "🎙️ กดอัดเสียงไทย" : "🎙️ กดอัดเสียงพม่า"}" ด้านบนได้เลยครับ</div>`
             : ""
         }
       </div>
@@ -577,57 +559,80 @@
           .join("")}
       </div>
 
-      <div class="blessing-stage">
+      <div class="blessing-stage" style="overflow:visible;">
         <div class="lights-bar">🔴 🟡 🟢 🔵 🟡 🔴 🟢 🟡 🔴</div>
         <div class="blessing-paper">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <span class="mini-num">การ์ดที่ ${cardIdx + 1} / ${state.cards.length}</span>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="btn btn-ghost btn-sm" data-action="prev-card">◀ ก่อนหน้า</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="next-card">ถัดไป ▶</button>
+          <div class="sticky-prompt">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:6px; flex-wrap:wrap;">
+              <span class="mini-num">${esc(card.icon || "🎁")} การ์ด ${cardIdx + 1}/${state.cards.length} ${stu ? `• ${esc(stu.avatar || "🎓")} ${esc(stu.name)}` : ""}</span>
+              <div style="display:flex; gap:5px;">
+                <button type="button" class="btn btn-ghost btn-sm" data-action="prev-card">◀</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-action="next-card">▶</button>
+              </div>
+            </div>
+
+            <div class="card-thai">${esc(card.th)}</div>
+            <div class="card-mm mm">${esc(card.mm)}</div>
+
+            ${
+              card.pron_th || card.pron_mm
+                ? `
+                  <div class="pron-box" style="margin-bottom:8px; padding:6px 10px;">
+                    ${card.pron_th ? `<div class="pron-th">🗣️ ${esc(card.pron_th)}</div>` : ""}
+                    ${card.pron_mm ? `<div class="pron-mm mm">🇲🇲 ${esc(card.pron_mm)}</div>` : ""}
+                  </div>
+                `
+                : ""
+            }
+
+            <div class="ai-bar" style="margin-top:4px; gap:6px;">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="play-ai" data-lang="th" data-rate="1">
+                ${state.playingAi === "th" ? "🔊 อ่านไทย..." : "🔊 AI ไทย"}
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="play-ai" data-lang="mm" data-rate="1">
+                ${state.playingAi === "mm" ? "🔊 อ่านพม่า..." : "🔊 AI พม่า"}
+              </button>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="play-ai" data-lang="mm" data-rate="0.78">🐢 ช้าๆ</button>
+              ${
+                stu && (hasTh || hasMm)
+                  ? `<button type="button" class="btn btn-dark btn-sm" data-action="play-pair" data-stu="${esc(stu.id)}" data-card="${esc(card.id)}">▶️ ฟังคู่</button>`
+                  : ""
+              }
+            </div>
+
+            <div class="quick-rec-row">
+              <button
+                type="button"
+                class="btn quick-rec-btn ${state.recordingLang === "th" ? "recording" : "btn-blue"}"
+                data-action="toggle-rec"
+                data-lang="th"
+              >
+                ${
+                  state.recordingLang === "th"
+                    ? `⏹️ หยุดอัดไทย (<span id="rec-timer-th">${state.recordingSec.toFixed(1)} วิ</span>)`
+                    : hasTh
+                    ? "🎙️ อัดไทยใหม่"
+                    : "🎙️ กดอัดเสียงไทย"
+                }
+              </button>
+              <button
+                type="button"
+                class="btn quick-rec-btn ${state.recordingLang === "mm" ? "recording" : "btn-teal"}"
+                data-action="toggle-rec"
+                data-lang="mm"
+              >
+                ${
+                  state.recordingLang === "mm"
+                    ? `⏹️ หยุดอัดพม่า (<span id="rec-timer-mm">${state.recordingSec.toFixed(1)} วิ</span>)`
+                    : hasMm
+                    ? "🎙️ อัดพม่าใหม่"
+                    : "🎙️ กดอัดเสียงพม่า"
+                }
+              </button>
             </div>
           </div>
 
-          <div class="card-emoji">${esc(card.icon || "🎁")}</div>
-          <div class="card-thai">${esc(card.th)}</div>
-          <div class="card-mm mm">${esc(card.mm)}</div>
-
-          ${
-            card.pron_th || card.pron_mm || card.note
-              ? `
-                <div class="pron-box">
-                  ${card.pron_th ? `<div class="pron-th">🗣️ คำอ่านพม่า (สำหรับคนไทย): ${esc(card.pron_th)}</div>` : ""}
-                  ${card.pron_mm ? `<div class="pron-mm mm">🇲🇲 คำอ่านไทย (สำหรับคนพม่า): ${esc(card.pron_mm)}</div>` : ""}
-                  ${card.note ? `<div class="card-note">💡 ${esc(card.note)}</div>` : ""}
-                </div>
-              `
-              : ""
-          }
-
-          <div class="ai-bar">
-            <button type="button" class="btn btn-blue btn-sm" data-action="play-ai" data-lang="th" data-rate="1">
-              ${state.playingAi === "th" ? "🔊 กำลังอ่านไทย..." : "🔊 ฟัง AI ไทย"}
-            </button>
-            <button type="button" class="btn btn-teal btn-sm" data-action="play-ai" data-lang="mm" data-rate="1">
-              ${state.playingAi === "mm" ? "🔊 กำลังอ่านพม่า..." : "🔊 ฟัง AI พม่า"}
-            </button>
-            <button type="button" class="btn btn-gold btn-sm" data-action="play-ai" data-lang="mm" data-rate="0.78">🐢 พม่าช้าๆ</button>
-            ${
-              stu && (hasTh || hasMm)
-                ? `<button type="button" class="btn btn-dark btn-sm" data-action="play-pair" data-stu="${esc(stu.id)}" data-card="${esc(card.id)}">▶️ ฟังเสียงจริงคู่กัน</button>`
-                : ""
-            }
-          </div>
-
-          <div style="margin-top:8px; font-size:0.8rem; font-weight:700; color:#475569;">
-            ${
-              stu
-                ? `🎓 นักเรียนที่กำลังอัดเสียง: <strong style="color:#1d4ed8;">${esc(stu.avatar || "🎓")} ${esc(stu.name)}</strong>`
-                : `<span style="color:#b91c1c;">⚠️ กดปุ่ม <strong>"➕ เพิ่มชื่อนักเรียน"</strong> ด้านบนก่อนอัดเสียงครับ</span>`
-            }
-          </div>
-
-          <div class="inline-rec-bar">
+          <div class="inline-rec-bar" style="border-top:none; padding-top:4px; margin-top:4px;">
             ${renderRecorderBox(card, "th")}
             ${renderRecorderBox(card, "mm")}
           </div>
