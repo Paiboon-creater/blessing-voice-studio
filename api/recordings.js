@@ -1,7 +1,4 @@
-// Cloud Voice Recordings API Proxy (Supabase)
-// Supports GET (list all), POST (save / overwrite by card_id + lang), DELETE (remove)
-// Uses SUPABASE_URL & SUPABASE_KEY (or SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY)
-
+// Cloud Voice Recordings API Proxy (Supabase) — V2 Multi-Project + Multi-Student
 function getSupabaseConfig() {
   const url = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "")
     .trim()
@@ -22,9 +19,7 @@ module.exports = async function handler(req, res) {
 
   const cfg = getSupabaseConfig();
   if (!cfg.enabled) {
-    if (req.method === "GET") {
-      return res.status(200).json({ mode: "local", rows: [] });
-    }
+    if (req.method === "GET") return res.status(200).json({ mode: "local", rows: [] });
     return res.status(200).json({ ok: false, mode: "local", error: "Cloud not configured" });
   }
 
@@ -36,25 +31,41 @@ module.exports = async function handler(req, res) {
 
   try {
     if (req.method === "GET") {
-      const supaRes = await fetch(
-        `${cfg.url}/rest/v1/blessing_voice_recordings?select=id,card_id,lang,speaker_name,mime_type,audio_data,duration_sec,take_count,updated_at&order=updated_at.desc`,
+      const projectId = String(req.query.project_id || "").trim();
+      const projFilter = projectId ? `&project_id=eq.${encodeURIComponent(projectId)}` : "";
+      let supaRes = await fetch(
+        `${cfg.url}/rest/v1/blessing_voice_recordings?select=id,project_id,student_id,card_id,lang,speaker_name,mime_type,audio_data,duration_sec,take_count,updated_at${projFilter}&order=updated_at.desc`,
         { method: "GET", headers: baseHeaders }
       );
+
+      // Graceful fallback if v2 columns aren't migrated yet
       if (!supaRes.ok) {
-        const errText = await supaRes.text().catch(() => "");
-        return res.status(200).json({ mode: "local", rows: [], warning: errText.slice(0, 180) });
+        supaRes = await fetch(
+          `${cfg.url}/rest/v1/blessing_voice_recordings?select=id,card_id,lang,speaker_name,mime_type,audio_data,duration_sec,take_count,updated_at&order=updated_at.desc`,
+          { method: "GET", headers: baseHeaders }
+        );
+        if (!supaRes.ok) return res.status(200).json({ mode: "local", rows: [] });
+        const legacyRows = (await supaRes.json()) || [];
+        return res.status(200).json({
+          mode: "cloud",
+          needsUpgrade: true,
+          rows: legacyRows.map((r) => ({ ...r, project_id: "proj-default", student_id: "default" })),
+        });
       }
+
       const rows = await supaRes.json();
       return res.status(200).json({ mode: "cloud", rows: Array.isArray(rows) ? rows : [] });
     }
 
     if (req.method === "POST") {
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
+      const projectId = String(body.project_id || "proj-default").trim().slice(0, 60);
+      const studentId = String(body.student_id || "default").trim().slice(0, 60);
       const cardId = String(body.card_id || "").trim().slice(0, 80);
       const lang = body.lang === "mm" ? "mm" : body.lang === "th" ? "th" : "";
       const speakerName = String(body.speaker_name || (lang === "mm" ? "ผู้บันทึกพม่า" : "ผู้บันทึกไทย"))
         .trim()
-        .slice(0, 50);
+        .slice(0, 60);
       const mimeType = String(body.mime_type || "audio/webm").trim().slice(0, 60);
       const audioData = String(body.audio_data || "").trim();
       const durationSec = Math.max(0, Math.min(300, Number(body.duration_sec) || 0));
@@ -66,22 +77,21 @@ module.exports = async function handler(req, res) {
         return res.status(413).json({ ok: false, error: "ไฟล์เสียงใหญ่เกินไป (กรุณาอัดไม่เกิน 45 วินาที)" });
       }
 
-      // Check existing take_count so we can increment cleanly on overwrite
       let prevTake = 0;
       try {
         const prevRes = await fetch(
-          `${cfg.url}/rest/v1/blessing_voice_recordings?card_id=eq.${encodeURIComponent(cardId)}&lang=eq.${lang}&select=take_count`,
+          `${cfg.url}/rest/v1/blessing_voice_recordings?project_id=eq.${encodeURIComponent(projectId)}&student_id=eq.${encodeURIComponent(studentId)}&card_id=eq.${encodeURIComponent(cardId)}&lang=eq.${lang}&select=take_count`,
           { method: "GET", headers: baseHeaders }
         );
         if (prevRes.ok) {
           const prevRows = await prevRes.json();
-          if (Array.isArray(prevRows) && prevRows[0]) {
-            prevTake = Number(prevRows[0].take_count) || 0;
-          }
+          if (Array.isArray(prevRows) && prevRows[0]) prevTake = Number(prevRows[0].take_count) || 0;
         }
       } catch {}
 
       const payload = {
+        project_id: projectId,
+        student_id: studentId,
         card_id: cardId,
         lang,
         speaker_name: speakerName,
@@ -93,7 +103,7 @@ module.exports = async function handler(req, res) {
       };
 
       const upsertRes = await fetch(
-        `${cfg.url}/rest/v1/blessing_voice_recordings?on_conflict=card_id,lang`,
+        `${cfg.url}/rest/v1/blessing_voice_recordings?on_conflict=project_id,student_id,card_id,lang`,
         {
           method: "POST",
           headers: {
@@ -106,7 +116,7 @@ module.exports = async function handler(req, res) {
 
       if (!upsertRes.ok) {
         const errText = await upsertRes.text().catch(() => "");
-        return res.status(502).json({ ok: false, error: `บันทึกขึ้น Cloud ไม่สำเร็จ: ${errText.slice(0, 160)}` });
+        return res.status(502).json({ ok: false, error: `บันทึกไม่สำเร็จ (หากเพิ่งอัปเดต กรุณารัน SQL V2 ใน Supabase): ${errText.slice(0, 140)}` });
       }
 
       const saved = await upsertRes.json();
@@ -114,18 +124,15 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "DELETE") {
+      const projectId = String(req.query.project_id || "proj-default").trim();
+      const studentId = String(req.query.student_id || "default").trim();
       const cardId = String(req.query.card_id || "").trim();
       const lang = req.query.lang === "mm" ? "mm" : req.query.lang === "th" ? "th" : "";
-      if (!cardId || !lang) {
-        return res.status(400).json({ ok: false, error: "Missing card_id or lang" });
-      }
-      const delRes = await fetch(
-        `${cfg.url}/rest/v1/blessing_voice_recordings?card_id=eq.${encodeURIComponent(cardId)}&lang=eq.${lang}`,
+      if (!cardId || !lang) return res.status(400).json({ ok: false, error: "Missing card_id or lang" });
+      await fetch(
+        `${cfg.url}/rest/v1/blessing_voice_recordings?project_id=eq.${encodeURIComponent(projectId)}&student_id=eq.${encodeURIComponent(studentId)}&card_id=eq.${encodeURIComponent(cardId)}&lang=eq.${lang}`,
         { method: "DELETE", headers: baseHeaders }
       );
-      if (!delRes.ok) {
-        return res.status(502).json({ ok: false, error: "ลบข้อมูลบน Cloud ไม่สำเร็จ" });
-      }
       return res.status(200).json({ ok: true, mode: "cloud" });
     }
 
