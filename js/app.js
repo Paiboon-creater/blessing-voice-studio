@@ -18,7 +18,83 @@
     playingAi: null, // null | "th" | "mm"
     showAddModal: false,
     historyFilter: "all", // "all" | "recorded" | "missing"
+    linkCopied: false,
   };
+
+  function isInAppBrowser() {
+    const ua = navigator.userAgent || "";
+    return /Line\/|FBAN|FBAV|FB_IAB|Messenger|Instagram|MicroMessenger|WeChat|Zalo|TikTok|BytedanceWebview|;\s*wv\)|MiuiBrowser/i.test(ua);
+  }
+
+  function isAndroid() {
+    return /Android/i.test(navigator.userAgent || "");
+  }
+
+  function getChromeIntentUrl() {
+    try {
+      const u = new URL(window.location.href);
+      return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=${u.protocol.replace(":", "")};package=com.android.chrome;end`;
+    } catch {
+      return "intent://blessing-voice-studio.vercel.app/#Intent;scheme=https;package=com.android.chrome;end";
+    }
+  }
+
+  function copyCurrentUrl() {
+    const url = window.location.href;
+    const onDone = () => {
+      state.linkCopied = true;
+      render();
+      showToast("✅ ก๊อปปี้ลิงก์แล้ว! นำไปวางเปิดใน Chrome / Safari ได้เลย");
+      setTimeout(() => { state.linkCopied = false; render(); }, 3500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(onDone).catch(() => fallbackCopy(url, onDone));
+    } else {
+      fallbackCopy(url, onDone);
+    }
+  }
+
+  function fallbackCopy(text, cb) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      cb();
+    } catch {
+      window.prompt("ก๊อปปี้ลิงก์นี้แล้วเปิดใน Chrome / Safari ครับ:", text);
+    }
+  }
+
+  function renderInAppBanner() {
+    if (!isInAppBrowser()) return "";
+    return `
+      <div class="inapp-banner">
+        <h4>🎤 เปิดผ่าน LINE / แอปแชท จะกดอัดเสียงไม่ได้</h4>
+        <p>
+          กรุณาเปิดด้วย <strong>Chrome / Safari</strong> เพื่อใช้ไมโครโฟนอัดเสียงได้ครับ<br/>
+          <span class="mm" style="color:#0f766e; font-weight:700;">LINE / Messenger ထဲကနေ အသံသွင်းလို့မရပါ — Chrome ဖြင့်ဖွင့်ရန် အောက်ပါခလုတ်ကိုနှိပ်ပါ</span>
+        </p>
+        <div class="action-row">
+          ${
+            isAndroid()
+              ? `<a href="${esc(getChromeIntentUrl())}" class="btn btn-blue" style="text-decoration:none; flex:1; min-width:190px;">
+                   🌐 เปิดใน Chrome ทันที (Chrome ဖြင့်ဖွင့်မည်)
+                 </a>`
+              : ""
+          }
+          <button type="button" class="btn ${state.linkCopied ? "btn-green" : "btn-gold"}" style="flex:1; min-width:180px;" data-action="copy-link">
+            ${state.linkCopied ? "✅ ก๊อปปี้ลิงก์แล้ว! ไปวางใน Safari / Chrome" : "📋 ก๊อปปี้ลิงก์ (လင့်ခ်ကူးယူမည်)"}
+          </button>
+        </div>
+      </div>
+    `;
+  }
 
   let mediaRecorder = null;
   let mediaStream = null;
@@ -654,14 +730,19 @@
               <h1>🎙️ สตูดิโออัดเสียงการ์ดคำอวยพร ไทย–พม่า</h1>
               <div class="sub">ฟังเสียง AI • อัดเสียงจริงทั้งคนไทยและคนพม่า • บันทึกประวัติและอัดเซฟทับได้ตลอด</div>
             </div>
-            <div class="sync-badge ${state.mode === "cloud" ? "cloud" : ""}">
-              ${
-                state.mode === "cloud"
-                  ? "☁️ Cloud Sync (แชร์ข้ามเครื่อง)"
-                  : state.mode === "loading"
-                  ? "⏳ กำลังโหลด..."
-                  : "📱 บันทึกในเครื่องนี้ (Local)"
-              }
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <div class="sync-badge ${state.mode === "cloud" ? "cloud" : ""}">
+                ${
+                  state.mode === "cloud"
+                    ? "☁️ Cloud Sync (แชร์ข้ามเครื่อง)"
+                    : state.mode === "loading"
+                    ? "⏳ กำลังโหลด..."
+                    : "📱 บันทึกในเครื่องนี้ (Local)"
+                }
+              </div>
+              <button type="button" class="sync-badge" style="cursor:pointer; color:#fff; font-family:inherit;" data-action="copy-link">
+                ${state.linkCopied ? "✅ ก๊อปแล้ว" : "🔗 ก๊อปลิงก์แชร์"}
+              </button>
             </div>
           </div>
           <div class="stats-strip">
@@ -671,6 +752,8 @@
             <span class="stat-chip">⭐ ครบ 2 ภาษา ${bothCount}/${state.cards.length}</span>
           </div>
         </header>
+
+        ${renderInAppBanner()}
 
         <nav class="tabs">
           <button type="button" class="tab-btn ${state.tab === "studio" ? "active" : ""}" data-action="set-tab" data-tab="studio">
@@ -790,6 +873,8 @@
     } else if (action === "close-add-modal") {
       state.showAddModal = false;
       render();
+    } else if (action === "copy-link") {
+      copyCurrentUrl();
     }
   });
 

@@ -90,6 +90,29 @@ body {
   border-color: rgba(255, 255, 255, 0.55);
 }
 
+.inapp-banner {
+  background: #fff1f2;
+  border: 2.5px solid #e11d48;
+  border-radius: 16px;
+  padding: 13px 15px;
+  margin-bottom: 14px;
+  box-shadow: 0 6px 18px rgba(225, 29, 72, 0.14);
+}
+
+.inapp-banner h4 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #9f1239;
+}
+
+.inapp-banner p {
+  margin: 0 0 8px;
+  font-size: 0.83rem;
+  color: #334155;
+  line-height: 1.45;
+}
+
 .stats-strip {
   display: flex;
   gap: 8px;
