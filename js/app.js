@@ -228,6 +228,42 @@
     return "";
   }
 
+  function createSafeRecorder(stream, mimeType) {
+    const attempts = [];
+    if (mimeType) {
+      attempts.push({ mimeType, audioBitsPerSecond: 32000 });
+      attempts.push({ mimeType });
+    }
+    attempts.push(undefined);
+    let lastErr = null;
+    for (const opts of attempts) {
+      try {
+        return opts ? new MediaRecorder(stream, opts) : new MediaRecorder(stream);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error("MediaRecorder unsupported");
+  }
+
+  function explainMicError(err) {
+    const name = err?.name || "";
+    const msg = err?.message || "";
+    if (!window.isSecureContext) {
+      return "⚠️ ต้องเปิดผ่านลิงก์ https:// เท่านั้นจึงจะใช้ไมค์ได้";
+    }
+    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+      return "⚠️ เบราว์เซอร์บล็อกไมค์ไว้ — กดรูปแม่กุญแจ/ตั้งค่าข้างช่องเว็บด้านบน → อนุญาตไมโครโฟน (Allow) แล้วลองใหม่ครับ";
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      return "⚠️ ไม่พบไมโครโฟนในเครื่องนี้ (กรุณาเสียบไมค์/หูฟัง หรือเปิดไมค์ในตั้งค่าเครื่องครับ)";
+    }
+    if (name === "NotReadableError" || name === "TrackStartError") {
+      return "⚠️ ไมโครโฟนถูกแอปอื่นใช้งานอยู่ กรุณาปิดแอปอื่นที่ใช้ไมค์แล้วลองใหม่ครับ";
+    }
+    return `⚠️ เปิดไมค์ไม่สำเร็จ (${name || "Error"}${msg ? ": " + msg : ""})`;
+  }
+
   async function toggleRecord(lang) {
     const stu = getSelectedStudent();
     if (!stu) {
@@ -241,14 +277,33 @@
 
     stopAllAudio();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast("⚠️ เบราว์เซอร์นี้ไม่รองรับการอัดเสียง (กรุณาเปิดผ่าน Chrome หรือ Safari)");
+      showToast(
+        !window.isSecureContext
+          ? "⚠️ ต้องเปิดผ่าน https:// เท่านั้นจึงจะอัดเสียงได้ครับ"
+          : "⚠️ เบราว์เซอร์นี้ไม่รองรับการอัดเสียง (กรุณาเปิดผ่าน Chrome หรือ Safari)"
+      );
       return;
     }
 
     try {
-      mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (firstErr) {
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      } catch (err) {
+        cleanupStream();
+        state.recordingLang = null;
+        render();
+        showToast(explainMicError(err));
+        return;
+      }
+    }
+
+    try {
       const mimeType = pickMimeType();
-      mediaRecorder = new MediaRecorder(mediaStream, mimeType ? { mimeType, audioBitsPerSecond: 32000 } : {});
+      mediaRecorder = createSafeRecorder(mediaStream, mimeType);
       recordedChunks = [];
 
       mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) recordedChunks.push(e.data); };
@@ -271,7 +326,7 @@
       recordStartTs = Date.now();
       state.recordingLang = lang;
       state.recordingSec = 0;
-      mediaRecorder.start(200);
+      try { mediaRecorder.start(200); } catch { mediaRecorder.start(); }
       render();
 
       clearInterval(recordTimer);
@@ -281,11 +336,11 @@
         if (el) el.textContent = `${state.recordingSec.toFixed(1)} วิ`;
         if (state.recordingSec >= 45) stopRecording();
       }, 150);
-    } catch {
+    } catch (err) {
       cleanupStream();
       state.recordingLang = null;
       render();
-      showToast("⚠️ ไม่สามารถเข้าถึงไมโครโฟน กรุณากดอนุญาต (Allow) ก่อนอัดเสียง");
+      showToast(explainMicError(err));
     }
   }
 
