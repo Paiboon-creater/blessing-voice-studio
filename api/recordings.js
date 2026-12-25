@@ -1,4 +1,9 @@
-// Cloud Voice Recordings API Proxy (Supabase) — V2 Multi-Project + Multi-Student
+// Cloud Voice Recordings API Proxy (Supabase) — V2 Multi-Project + Multi-Student + Anti-Spam Guardrails
+const { checkRateLimit, isSafeId, getTableCount } = require("./_guard.js");
+
+const MAX_AUDIO_DATA_CHARS = 820_000; // ~600KB binary (~60+ sec compressed voice)
+const MAX_RECORDINGS_PER_PROJECT = 1200;
+
 function getSupabaseConfig() {
   const url = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "")
     .trim()
@@ -58,6 +63,10 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "POST") {
+      if (!checkRateLimit(req, "rec_post", 25, 60_000)) {
+        return res.status(429).json({ ok: false, error: "ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่ครับ" });
+      }
+
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
       const projectId = String(body.project_id || "proj-default").trim().slice(0, 60);
       const studentId = String(body.student_id || "default").trim().slice(0, 60);
@@ -68,15 +77,16 @@ module.exports = async function handler(req, res) {
         .slice(0, 60);
       const mimeType = String(body.mime_type || "audio/webm").trim().slice(0, 60);
       const audioData = String(body.audio_data || "").trim();
-      const durationSec = Math.max(0, Math.min(300, Number(body.duration_sec) || 0));
+      const durationSec = Math.max(0, Math.min(60, Number(body.duration_sec) || 0));
 
-      if (!cardId || !lang || !audioData.startsWith("data:audio/")) {
-        return res.status(400).json({ ok: false, error: "ข้อมูลเสียงไม่ครบถ้วน" });
+      if (!isSafeId(projectId) || !isSafeId(studentId) || !isSafeId(cardId) || !lang || !audioData.startsWith("data:audio/")) {
+        return res.status(400).json({ ok: false, error: "ข้อมูลเสียงไม่ถูกต้องหรือไม่ครบถ้วน" });
       }
-      if (audioData.length > 3_800_000) {
-        return res.status(413).json({ ok: false, error: "ไฟล์เสียงใหญ่เกินไป (กรุณาอัดไม่เกิน 45 วินาที)" });
+      if (audioData.length > MAX_AUDIO_DATA_CHARS) {
+        return res.status(413).json({ ok: false, error: "ไฟล์เสียงใหญ่เกิน 800 KB (กรุณาอัดไม่เกิน 45 วินาที)" });
       }
 
+      // Check existing take_count (if overwrite, allow without hitting new-row cap)
       let prevTake = 0;
       try {
         const prevRes = await fetch(
@@ -88,6 +98,17 @@ module.exports = async function handler(req, res) {
           if (Array.isArray(prevRows) && prevRows[0]) prevTake = Number(prevRows[0].take_count) || 0;
         }
       } catch {}
+
+      if (prevTake === 0) {
+        const currentCount = await getTableCount(
+          cfg.url,
+          baseHeaders,
+          `blessing_voice_recordings?project_id=eq.${encodeURIComponent(projectId)}&select=id`
+        );
+        if (currentCount >= MAX_RECORDINGS_PER_PROJECT) {
+          return res.status(429).json({ ok: false, error: `โปรเจกต์นี้เต็มโควต้าแล้ว (${MAX_RECORDINGS_PER_PROJECT} ไฟล์) กรุณาขึ้นโปรเจกต์ใหม่ครับ` });
+        }
+      }
 
       const payload = {
         project_id: projectId,

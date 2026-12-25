@@ -1,4 +1,7 @@
-// Cloud Custom Blessing Cards API Proxy (Supabase)
+// Cloud Custom Blessing Cards API Proxy (Supabase) + Anti-Spam Guardrails
+const { checkRateLimit, isSafeId, getTableCount } = require("./_guard.js");
+const MAX_CUSTOM_CARDS = 50;
+
 function getSupabaseConfig() {
   const url = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "")
     .trim()
@@ -41,6 +44,9 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "POST") {
+      if (!checkRateLimit(req, "card_post", 10, 60_000)) {
+        return res.status(429).json({ ok: false, error: "เพิ่มการ์ดถี่เกินไป กรุณารอสักครู่ครับ" });
+      }
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
       const id = String(body.id || `custom-${Date.now()}`).trim().slice(0, 80);
       const icon = String(body.icon || "🎁").trim().slice(0, 8);
@@ -50,8 +56,13 @@ module.exports = async function handler(req, res) {
       const pron_mm = String(body.pron_mm || "").trim().slice(0, 240);
       const note = String(body.note || "").trim().slice(0, 300);
 
-      if (!th || !mm) {
+      if (!th || !mm || !isSafeId(id)) {
         return res.status(400).json({ ok: false, error: "กรุณากรอกข้อความทั้งภาษาไทยและภาษาพม่า" });
+      }
+
+      const currentCards = await getTableCount(cfg.url, headers, `blessing_custom_cards?select=id`);
+      if (currentCards >= MAX_CUSTOM_CARDS) {
+        return res.status(429).json({ ok: false, error: `เพิ่มการ์ดใหม่ครบโควต้าสูงสุด (${MAX_CUSTOM_CARDS} ใบ) แล้วครับ` });
       }
 
       const payload = { id, icon, th, mm, pron_th, pron_mm, note, created_at: new Date().toISOString() };

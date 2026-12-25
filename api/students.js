@@ -1,4 +1,7 @@
-// Cloud Students API Proxy (Supabase)
+// Cloud Students API Proxy (Supabase) + Anti-Spam Guardrails
+const { checkRateLimit, isSafeId, getTableCount } = require("./_guard.js");
+const MAX_STUDENTS_PER_PROJECT = 60;
+
 function getSupabaseConfig() {
   const url = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "")
     .trim()
@@ -44,15 +47,43 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "POST") {
+      if (!checkRateLimit(req, "stu_post", 10, 60_000)) {
+        return res.status(429).json({ ok: false, error: "เพิ่มชื่อถี่เกินไป กรุณารอสักครู่ครับ" });
+      }
+
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
       const id = String(body.id || `stu-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`).trim().slice(0, 60);
       const project_id = String(body.project_id || "proj-default").trim().slice(0, 60);
       const name = String(body.name || "").trim().slice(0, 60);
       const avatar = String(body.avatar || "🎓").trim().slice(0, 8);
 
-      if (!name) {
-        return res.status(400).json({ ok: false, error: "กรุณากรอกชื่อนักเรียน" });
+      if (!name || !isSafeId(id) || !isSafeId(project_id)) {
+        return res.status(400).json({ ok: false, error: "กรุณากรอกชื่อนักเรียนให้ถูกต้อง" });
       }
+
+      // Check student quota per project
+      const currentCount = await getTableCount(
+        cfg.url,
+        headers,
+        `blessing_students?project_id=eq.${encodeURIComponent(project_id)}&select=id`
+      );
+      if (currentCount >= MAX_STUDENTS_PER_PROJECT) {
+        return res.status(429).json({ ok: false, error: `โปรเจกต์นี้ครบจำนวนนักเรียนสูงสุด (${MAX_STUDENTS_PER_PROJECT} คน) แล้วครับ` });
+      }
+
+      // Prevent duplicate exact name in same project
+      try {
+        const dupRes = await fetch(
+          `${cfg.url}/rest/v1/blessing_students?project_id=eq.${encodeURIComponent(project_id)}&name=eq.${encodeURIComponent(name)}&select=id`,
+          { method: "GET", headers }
+        );
+        if (dupRes.ok) {
+          const dups = await dupRes.json();
+          if (Array.isArray(dups) && dups.length > 0) {
+            return res.status(409).json({ ok: false, error: `มีชื่อ "${name}" อยู่ในโปรเจกต์นี้แล้ว กรุณากดเลือกชื่อเดิมได้เลยครับ` });
+          }
+        }
+      } catch {}
 
       const payload = { id, project_id, name, avatar, created_at: new Date().toISOString() };
       const r = await fetch(`${cfg.url}/rest/v1/blessing_students`, {

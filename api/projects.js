@@ -1,4 +1,7 @@
-// Cloud Projects API Proxy (Supabase)
+// Cloud Projects API Proxy (Supabase) + Anti-Spam Guardrails
+const { checkRateLimit, isSafeId, getTableCount } = require("./_guard.js");
+const MAX_PROJECTS = 30;
+
 function getSupabaseConfig() {
   const url = String(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "")
     .trim()
@@ -42,8 +45,18 @@ module.exports = async function handler(req, res) {
     }
 
     if (req.method === "POST") {
+      if (!checkRateLimit(req, "proj_post", 5, 60_000)) {
+        return res.status(429).json({ ok: false, error: "สร้างโปรเจกต์ถี่เกินไป กรุณารอสักครู่ครับ" });
+      }
       const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
       const action = body.action || "create";
+
+      if (action === "save_and_new" || action === "create") {
+        const projCount = await getTableCount(cfg.url, headers, `blessing_projects?select=id`);
+        if (projCount >= MAX_PROJECTS) {
+          return res.status(429).json({ ok: false, error: `สร้างโปรเจกต์ครบโควต้าสูงสุด (${MAX_PROJECTS} โปรเจกต์) แล้วครับ` });
+        }
+      }
 
       // Archive current project and create a brand new project
       if (action === "save_and_new") {
