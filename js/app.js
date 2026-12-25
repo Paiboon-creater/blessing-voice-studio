@@ -25,6 +25,7 @@
     historyFilter: "all", // "all" | "recorded" | "missing"
     historyStudentFilter: "all", // "all" | student_id
     linkCopied: false,
+    micError: "",
   };
 
   let mediaRecorder = null;
@@ -69,11 +70,15 @@
 
   function isInAppBrowser() {
     const ua = navigator.userAgent || "";
-    return /Line\/|FBAN|FBAV|FB_IAB|Messenger|Instagram|MicroMessenger|WeChat|Zalo|TikTok|BytedanceWebview|;\s*wv\)|MiuiBrowser/i.test(ua);
+    return /Line\/|LIFF|FBAN|FBAV|FB_IAB|Messenger|Instagram|MicroMessenger|WeChat|Zalo|TikTok|BytedanceWebview|;\s*wv\)|WebView|MiuiBrowser|HeyTapBrowser|VivoBrowser|OppoBrowser|HuaweiBrowser|UCBrowser/i.test(ua);
   }
 
   function isAndroid() {
     return /Android/i.test(navigator.userAgent || "");
+  }
+
+  function isMobile() {
+    return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
   }
 
   function getChromeIntentUrl() {
@@ -82,6 +87,15 @@
       return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=${u.protocol.replace(":", "")};package=com.android.chrome;end`;
     } catch {
       return "intent://blessing-voice-studio.vercel.app/#Intent;scheme=https;package=com.android.chrome;end";
+    }
+  }
+
+  function openInChrome() {
+    if (isAndroid()) {
+      window.location.href = getChromeIntentUrl();
+      setTimeout(() => copyCurrentUrl(), 1200);
+    } else {
+      copyCurrentUrl();
     }
   }
 
@@ -276,12 +290,14 @@
     if (state.recordingLang && state.recordingLang !== lang) stopRecording();
 
     stopAllAudio();
+    state.micError = "";
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast(
-        !window.isSecureContext
-          ? "⚠️ ต้องเปิดผ่าน https:// เท่านั้นจึงจะอัดเสียงได้ครับ"
-          : "⚠️ เบราว์เซอร์นี้ไม่รองรับการอัดเสียง (กรุณาเปิดผ่าน Chrome หรือ Safari)"
-      );
+      const m = !window.isSecureContext
+        ? "⚠️ ต้องเปิดผ่าน https:// เท่านั้นจึงจะอัดเสียงได้ครับ"
+        : "⚠️ เบราว์เซอร์นี้ไม่รองรับการอัดเสียง (กรุณากดปุ่ม 'เปิดใน Chrome' ด้านบนครับ)";
+      state.micError = m;
+      render();
+      showToast(m);
       return;
     }
 
@@ -295,8 +311,9 @@
       } catch (err) {
         cleanupStream();
         state.recordingLang = null;
+        state.micError = explainMicError(err);
         render();
-        showToast(explainMicError(err));
+        showToast(state.micError);
         return;
       }
     }
@@ -339,8 +356,9 @@
     } catch (err) {
       cleanupStream();
       state.recordingLang = null;
+      state.micError = explainMicError(err);
       render();
-      showToast(explainMicError(err));
+      showToast(state.micError);
     }
   }
 
@@ -422,22 +440,18 @@
 
   // ==================== Render UI ====================
   function renderInAppBanner() {
-    if (!isInAppBrowser()) return "";
+    if (!isInAppBrowser() && !state.micError) return "";
     return `
       <div class="inapp-banner">
-        <h4>🎤 เปิดผ่าน LINE / แอปแชท จะกดอัดเสียงไม่ได้</h4>
+        <h4>🎤 ${state.micError ? esc(state.micError) : "เปิดผ่าน LINE / แอปแชท จะกดอัดเสียงไม่ได้"}</h4>
         <p>
-          กรุณาเปิดด้วย <strong>Chrome / Safari</strong> เพื่อใช้ไมโครโฟนอัดเสียงได้ครับ<br/>
-          <span class="mm" style="color:#0f766e; font-weight:700;">LINE / Messenger ထဲကနေ အသံသွင်းလို့မရပါ — Chrome ဖြင့်ဖွင့်ရန် အောက်ပါခလုတ်ကိုနှိပ်ပါ</span>
+          กรุณากดปุ่มด้านล่างเพื่อเปิดด้วย <strong>Google Chrome / Safari</strong> จะใช้งานไมโครโฟนได้ทันทีครับ<br/>
+          <span class="mm" style="color:#0f766e; font-weight:700;">မိုက်ခရိုဖုန်းသုံးရန် Chrome ဖြင့်ဖွင့်ပါ — အောက်ပါခလုတ်ကိုနှိပ်ပါ</span>
         </p>
         <div class="action-row">
-          ${
-            isAndroid()
-              ? `<a href="${esc(getChromeIntentUrl())}" class="btn btn-blue" style="text-decoration:none; flex:1; min-width:190px;">
-                   🌐 เปิดใน Chrome ทันที (Chrome ဖြင့်ဖွင့်မည်)
-                 </a>`
-              : ""
-          }
+          <a href="${esc(getChromeIntentUrl())}" class="btn btn-blue" style="text-decoration:none; flex:1; min-width:190px;" data-action="open-chrome">
+            🌐 เปิดใน Chrome ทันที (Chrome ဖြင့်ဖွင့်မည်)
+          </a>
           <button type="button" class="btn ${state.linkCopied ? "btn-green" : "btn-gold"}" style="flex:1; min-width:180px;" data-action="copy-link">
             ${state.linkCopied ? "✅ ก๊อปปี้ลิงก์แล้ว!" : "📋 ก๊อปปี้ลิงก์ (လင့်ခ်ကူးယူမည်)"}
           </button>
@@ -932,6 +946,9 @@
               <div class="sync-badge ${state.mode === "cloud" ? "cloud" : ""}">
                 ${state.mode === "cloud" ? "☁️ Cloud Sync (แชร์ข้ามเครื่อง)" : state.mode === "loading" ? "⏳ กำลังโหลด..." : "📱 Local Mode"}
               </div>
+              <a href="${esc(getChromeIntentUrl())}" class="sync-badge" style="cursor:pointer; color:#fff; font-family:inherit; text-decoration:none; background:rgba(37,99,235,0.85); border-color:rgba(147,197,253,0.7);" data-action="open-chrome">
+                🌐 เปิดใน Chrome
+              </a>
               <button type="button" class="sync-badge" style="cursor:pointer; color:#fff; font-family:inherit;" data-action="copy-link">
                 ${state.linkCopied ? "✅ ก๊อปแล้ว" : "🔗 ก๊อปลิงก์แชร์"}
               </button>
@@ -1042,6 +1059,13 @@
     if (action === "open-add-card") { state.modal = "add-card"; render(); return; }
     if (action === "pick-avatar") { state.pickedAvatar = btn.getAttribute("data-av") || "🎓"; render(); return; }
     if (action === "copy-link") { copyCurrentUrl(); return; }
+    if (action === "open-chrome") {
+      if (!isAndroid()) {
+        e.preventDefault();
+        copyCurrentUrl();
+      }
+      return;
+    }
 
     if (action === "select-student") {
       stopAllAudio();
